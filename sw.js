@@ -1,0 +1,10 @@
+const V='2026-12-29-5295';
+const BASE=['./','index.html','datos.js','manifest.json','icon-192.png','icon-512.png'];
+const CDN=['https://cdn.tailwindcss.com/','https://unpkg.com/leaflet@1.9.4/dist/leaflet.css','https://unpkg.com/leaflet@1.9.4/dist/leaflet.js','https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js'];
+self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(V).then(async c=>{await c.addAll(BASE);
+  await Promise.allSettled(CDN.map(async u=>c.put(u,await fetch(u,{mode:'no-cors'}))));}));});
+self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==V).map(x=>caches.delete(x))))));
+self.addEventListener('fetch',e=>{const u=new URL(e.request.url);
+  if(u.origin===location.origin) e.respondWith(fetch(e.request).catch(()=>caches.match(e.request,{ignoreSearch:true})));
+  else if(/unpkg|tailwindcss|fonts\.g/.test(u.host)) e.respondWith(caches.match(e.request).then(r=>r||fetch(e.request)));
+});

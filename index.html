@@ -1,0 +1,970 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SaludCerca Chile - Encuentra tu Establecimiento de Salud</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- Leaflet CSS & JS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        medical: {
+                            50: '#f0f9ff',
+                            100: '#e0f2fe',
+                            500: '#0ea5e9',
+                            600: '#0284c7',
+                            700: '#0369a1',
+                            900: '#0c4a6e',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            overflow: hidden;
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 3px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+
+        /* Pulsing User Location Marker */
+        .user-location-marker {
+            position: relative;
+            width: 20px;
+            height: 20px;
+        }
+        .user-location-dot {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 14px;
+            height: 14px;
+            background-color: #0284c7;
+            border: 3px solid #ffffff;
+            border-radius: 50%;
+            box-shadow: 0 0 6px rgba(2, 132, 199, 0.6);
+            z-index: 2;
+        }
+        .user-location-pulse {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 40px;
+            height: 40px;
+            background-color: rgba(2, 132, 199, 0.35);
+            border-radius: 50%;
+            animation: pulse-ring 2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+            z-index: 1;
+        }
+        @keyframes pulse-ring {
+            0% {
+                transform: translate(-50%, -50%) scale(0.35);
+                opacity: 1;
+            }
+            100% {
+                transform: translate(-50%, -50%) scale(1.2);
+                opacity: 0;
+            }
+        }
+
+        /* Custom Leaflet Popup */
+        .leaflet-popup-content-wrapper {
+            border-radius: 12px;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.15), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+            padding: 0;
+            overflow: hidden;
+        }
+        .leaflet-popup-content {
+            margin: 0;
+            min-width: 240px;
+        }
+        .leaflet-container {
+            font-family: 'Inter', sans-serif;
+        }
+
+        /* Typing indicator animation */
+        .typing-dot {
+            animation: typing 1.4s infinite ease-in-out both;
+        }
+        .typing-dot:nth-child(1) { animation-delay: -0.32s; }
+        .typing-dot:nth-child(2) { animation-delay: -0.16s; }
+        @keyframes typing {
+            0%, 80%, 100% { transform: scale(0); }
+            40% { transform: scale(1); }
+        }
+    </style>
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#0369a1">
+<link rel="apple-touch-icon" href="icon-192.png">
+<script src="datos.js"></script>
+</head>
+<body class="bg-slate-50 text-slate-800 h-screen flex flex-col">
+
+    <!-- Header -->
+    <header class="bg-white border-b border-slate-200 z-30 shrink-0 shadow-sm">
+        <div class="max-w-full mx-auto px-3 sm:px-5 h-16 flex items-center justify-between gap-3">
+            <!-- Brand -->
+            <div class="flex items-center gap-2.5">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-medical-600 to-emerald-500 flex items-center justify-center text-white shadow-md shadow-medical-600/20">
+                    <i data-lucide="heart-pulse" class="w-6 h-6"></i>
+                </div>
+                <div class="leading-tight">
+                    <h1 class="font-bold text-slate-900 text-lg tracking-tight flex items-center gap-1.5">
+                        SaludCerca <span class="text-medical-600">Chile</span>
+                    </h1>
+                    <p class="text-[11px] text-slate-500 font-medium hidden sm:block">Catálogo Oficial MINSAL / Geoportal.cl (Junio 2026)</p>
+                </div>
+            </div>
+
+            <!-- Emergency Quick Banner (Desktop) -->
+            <div class="hidden lg:flex items-center gap-3 bg-rose-50 border border-rose-200 rounded-full px-3.5 py-1.5 text-xs font-medium text-rose-800">
+                <span class="flex items-center gap-1">
+                    <i data-lucide="phone-call" class="w-3.5 h-3.5 text-rose-600"></i>
+                    Emergencia vital: <a href="tel:131" class="font-bold underline hover:text-rose-900">SAMU 131</a>
+                </span>
+                <span class="text-rose-300">|</span>
+                <span class="flex items-center gap-1">
+                    Salud Responde: <a href="tel:6003607777" class="font-bold underline hover:text-rose-900">600 360 7777</a>
+                </span>
+            </div>
+
+            <!-- Right Controls -->
+            <div class="flex items-center gap-2">
+                <!-- Data Source Badge -->
+                <div id="dataSourceBadge" class="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-medium">
+                    <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                    <span id="dataSourceText">Geoportal.cl, junio 2026</span>
+                </div>
+
+                <!-- AI Assistant Toggle Button (Desktop) -->
+                <button id="toggleChatBtn" class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-medical-600 hover:bg-medical-700 text-white text-xs sm:text-sm font-medium shadow-sm transition-all">
+                    <i data-lucide="sparkles" class="w-4 h-4"></i>
+                    <span class="hidden sm:inline">Asistente</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Layout Container -->
+    <main class="flex-1 flex flex-col md:flex-row relative overflow-hidden">
+        
+        <!-- Left Sidebar (List, Search, Filters, Nearest Card) -->
+        <aside id="sidebarPanel" class="w-full md:w-[400px] lg:w-[440px] bg-white border-r border-slate-200 flex flex-col h-full z-20 shrink-0 transition-transform duration-300">
+            
+            <!-- Location Control Bar -->
+            <div class="p-3.5 bg-slate-50 border-b border-slate-200 space-y-2.5">
+                <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <div class="w-7 h-7 rounded-full bg-medical-100 text-medical-600 flex items-center justify-center shrink-0">
+                            <i data-lucide="navigation" class="w-3.5 h-3.5"></i>
+                        </div>
+                        <div class="min-w-0">
+                            <p class="text-[11px] uppercase tracking-wider font-semibold text-slate-400">Tu ubicación</p>
+                            <p id="userLocationLabel" class="text-xs font-semibold text-slate-800 truncate">Detectando ubicación...</p>
+                        </div>
+                    </div>
+                    <button id="relocateBtn" title="Usar mi GPS actual" class="shrink-0 flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 hover:border-medical-500 text-medical-600 text-xs font-medium shadow-sm transition-colors">
+                        <i data-lucide="locate-fixed" class="w-3.5 h-3.5"></i>
+                        <span>Mi GPS</span>
+                    </button>
+                </div>
+
+                <!-- Quick City Selector -->
+                <div class="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+                    <span class="text-[11px] text-slate-400 shrink-0 font-medium">Ciudades:</span>
+                    <button data-city="temuco" class="city-btn shrink-0 px-2 py-0.5 rounded-full text-[11px] font-medium bg-white border border-slate-200 text-slate-600 hover:border-medical-500 hover:text-medical-600 transition-colors">Temuco</button>
+                    <button data-city="santiago" class="city-btn shrink-0 px-2 py-0.5 rounded-full text-[11px] font-medium bg-white border border-slate-200 text-slate-600 hover:border-medical-500 hover:text-medical-600 transition-colors">Santiago</button>
+                    <button data-city="concepcion" class="city-btn shrink-0 px-2 py-0.5 rounded-full text-[11px] font-medium bg-white border border-slate-200 text-slate-600 hover:border-medical-500 hover:text-medical-600 transition-colors">Concepción</button>
+                    <button data-city="valparaiso" class="city-btn shrink-0 px-2 py-0.5 rounded-full text-[11px] font-medium bg-white border border-slate-200 text-slate-600 hover:border-medical-500 hover:text-medical-600 transition-colors">Valparaíso</button>
+                    <button data-city="antofagasta" class="city-btn shrink-0 px-2 py-0.5 rounded-full text-[11px] font-medium bg-white border border-slate-200 text-slate-600 hover:border-medical-500 hover:text-medical-600 transition-colors">Antofagasta</button>
+                    <button data-city="puerto_montt" class="city-btn shrink-0 px-2 py-0.5 rounded-full text-[11px] font-medium bg-white border border-slate-200 text-slate-600 hover:border-medical-500 hover:text-medical-600 transition-colors">Puerto Montt</button>
+                    <button data-city="punta_arenas" class="city-btn shrink-0 px-2 py-0.5 rounded-full text-[11px] font-medium bg-white border border-slate-200 text-slate-600 hover:border-medical-500 hover:text-medical-600 transition-colors">Punta Arenas</button>
+                </div>
+            </div>
+
+            <!-- Nearest Facility Highlight Card -->
+            <div id="nearestCardContainer" class="p-3.5 border-b border-slate-200 bg-gradient-to-br from-medical-50 via-white to-emerald-50/40">
+                <!-- Populated dynamically -->
+            </div>
+
+            <!-- Search & Filters -->
+            <div class="p-3.5 border-b border-slate-200 space-y-2.5 bg-white">
+                <div class="relative">
+                    <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                    <input type="text" id="searchInput" placeholder="Buscar por nombre o comuna..." class="w-full pl-9 pr-4 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-medical-500 focus:bg-white transition-all">
+                </div>
+
+                <!-- Type Filter Chips -->
+                <div class="flex items-center gap-1.5 overflow-x-auto pb-1">
+                    <button data-filter="Todos" class="filter-btn active shrink-0 px-3 py-1 rounded-full text-xs font-medium bg-medical-600 text-white shadow-sm transition-all">Todos</button>
+                    <button data-filter="Hospital" class="filter-btn shrink-0 px-3 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-600 hover:bg-slate-200 transition-all">Hospital</button>
+                    <button data-filter="Urgencia" class="filter-btn shrink-0 px-3 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-600 hover:bg-slate-200 transition-all">Urgencia / SAR</button>
+                    <button data-filter="APS" class="filter-btn shrink-0 px-3 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-600 hover:bg-slate-200 transition-all">CESFAM / APS</button>
+                    <button data-filter="Privado" class="filter-btn shrink-0 px-3 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-600 hover:bg-slate-200 transition-all">Clínica / Privado</button>
+                </div>
+
+                <div class="flex items-center justify-between text-[11px] text-slate-500">
+                    <span id="resultsCount">Cargando establecimientos...</span>
+                    <span class="flex items-center gap-1 text-emerald-600 font-medium">
+                        <i data-lucide="arrow-down-up" class="w-3 h-3"></i> Ordenado por cercanía
+                    </span>
+                </div>
+            </div>
+
+            <!-- Scrollable List of Facilities -->
+            <div id="facilitiesList" class="flex-1 overflow-y-auto p-3 space-y-2.5 bg-slate-50/70">
+                <!-- Populated dynamically -->
+            </div>
+
+            <!-- Mobile Emergency Footer inside sidebar -->
+            <div class="lg:hidden p-2.5 bg-rose-50 border-t border-rose-200 flex items-center justify-around text-xs font-medium text-rose-800 shrink-0">
+                <a href="tel:131" class="flex items-center gap-1.5 font-bold"><i data-lucide="phone" class="w-3.5 h-3.5 text-rose-600"></i> SAMU 131</a>
+                <span class="text-rose-300">|</span>
+                <a href="tel:6003607777" class="flex items-center gap-1.5 font-bold"><i data-lucide="headphones" class="w-3.5 h-3.5 text-rose-600"></i> Salud Responde</a>
+            </div>
+        </aside>
+
+        <!-- Right Area: Interactive Map -->
+        <section id="mapPanel" class="flex-1 relative h-full hidden md:block">
+            <div id="map" class="w-full h-full z-10"></div>
+
+            <!-- Floating Map Legend -->
+            <div class="absolute bottom-5 left-4 z-[400] bg-white/95 backdrop-blur-sm border border-slate-200 rounded-xl shadow-lg p-3 text-xs space-y-1.5">
+                <p class="font-semibold text-slate-700 text-[11px] uppercase tracking-wider mb-1">Leyenda</p>
+                <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-red-600 border-2 border-white shadow"></span> Hospital</div>
+                <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-orange-500 border-2 border-white shadow"></span> SAR / SAPU / Urgencia</div>
+                <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-emerald-600 border-2 border-white shadow"></span> CESFAM / CECOSF / APS</div>
+                <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-blue-600 border-2 border-white shadow"></span> Clínica / Privado</div>
+            </div>
+
+            </section>
+
+        <!-- AI Chatbot Drawer / Floating Panel -->
+        <div id="chatDrawer" class="fixed md:absolute top-0 md:top-4 right-0 md:right-4 bottom-0 md:bottom-4 w-full md:w-[390px] bg-white md:rounded-2xl shadow-2xl border border-slate-200 z-[1000] flex flex-col transform translate-x-full md:translate-x-[120%] transition-transform duration-300 ease-in-out">
+            <!-- Chat Header -->
+            <div class="p-4 bg-gradient-to-r from-medical-600 to-medical-700 text-white md:rounded-t-2xl flex items-center justify-between shrink-0">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-full bg-white/20 flex items-center justify-center backdrop-blur-sm">
+                        <i data-lucide="bot" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-semibold text-sm leading-tight">Asistente SaludCerca</h3>
+                        <p class="text-[11px] text-medical-100 flex items-center gap-1">
+                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span> Conectado a tus 5 centros cercanos
+                        </p>
+                    </div>
+                </div>
+                <button id="closeChatBtn" class="p-1.5 rounded-lg hover:bg-white/20 transition-colors">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <!-- Emergency Disclaimer -->
+            <div class="px-3.5 py-2 bg-amber-50 border-b border-amber-200 text-[11px] text-amber-900 flex items-start gap-2 shrink-0">
+                <i data-lucide="alert-triangle" class="w-4 h-4 text-amber-600 shrink-0 mt-0.5"></i>
+                <span>En emergencias vitales llama siempre al <strong>SAMU 131</strong> o a <strong>Salud Responde 600 360 7777</strong>. Este asistente ofrece orientación informativa.</span>
+            </div>
+
+            <!-- Chat Messages -->
+            <div id="chatMessages" class="flex-1 overflow-y-auto p-4 space-y-3 bg-slate-50">
+                <!-- Welcome Message -->
+                <div class="flex items-start gap-2.5">
+                    <div class="w-7 h-7 rounded-full bg-medical-100 text-medical-600 flex items-center justify-center shrink-0 mt-0.5">
+                        <i data-lucide="bot" class="w-4 h-4"></i>
+                    </div>
+                    <div class="bg-white border border-slate-200 rounded-2xl rounded-tl-none px-3.5 py-2.5 text-sm text-slate-700 shadow-sm max-w-[85%]">
+                        ¡Hola! Soy el <strong>Asistente SaludCerca</strong>. Conozco tu ubicación actual y los 5 establecimientos de salud más cercanos a ti. ¿En qué te puedo ayudar hoy?
+                    </div>
+                </div>
+            </div>
+
+            <!-- Quick Question Chips -->
+            <div class="px-3 py-2 bg-white border-t border-slate-100 flex gap-1.5 overflow-x-auto shrink-0">
+                <button class="quick-chip shrink-0 px-2.5 py-1 rounded-full bg-medical-50 hover:bg-medical-100 text-medical-700 border border-medical-200 text-xs font-medium transition-colors">¿Dónde ir por una urgencia?</button>
+                <button class="quick-chip shrink-0 px-2.5 py-1 rounded-full bg-medical-50 hover:bg-medical-100 text-medical-700 border border-medical-200 text-xs font-medium transition-colors">Teléfono del hospital más cercano</button>
+                <button class="quick-chip shrink-0 px-2.5 py-1 rounded-full bg-medical-50 hover:bg-medical-100 text-medical-700 border border-medical-200 text-xs font-medium transition-colors">Diferencia entre SAR, SAPU y CESFAM</button>
+                <button class="quick-chip shrink-0 px-2.5 py-1 rounded-full bg-medical-50 hover:bg-medical-100 text-medical-700 border border-medical-200 text-xs font-medium transition-colors">¿Qué hacer ante una emergencia?</button>
+            </div>
+
+            <!-- Chat Input -->
+            <form id="chatForm" class="p-3 bg-white border-t border-slate-200 md:rounded-b-2xl flex items-center gap-2 shrink-0">
+                <input type="text" id="chatInput" placeholder="Escribe tu consulta de salud..." class="flex-1 px-3.5 py-2 bg-slate-100 border border-transparent focus:border-medical-500 focus:bg-white rounded-xl text-sm focus:outline-none transition-all">
+                <button type="submit" id="chatSendBtn" class="p-2.5 rounded-xl bg-medical-600 hover:bg-medical-700 text-white shadow-sm transition-colors disabled:opacity-50">
+                    <i data-lucide="send" class="w-4 h-4"></i>
+                </button>
+            </form>
+        </div>
+    </main>
+
+    <!-- Mobile Bottom Navigation Tabs -->
+    <nav class="md:hidden bg-white border-t border-slate-200 flex items-center justify-around h-14 shrink-0 z-30">
+        <button data-tab="list" class="mobile-tab flex-1 h-full flex flex-col items-center justify-center gap-0.5 text-medical-600 font-semibold text-xs border-t-2 border-medical-600">
+            <i data-lucide="list" class="w-5 h-5"></i>
+            <span>Lista</span>
+        </button>
+        <button data-tab="map" class="mobile-tab flex-1 h-full flex flex-col items-center justify-center gap-0.5 text-slate-500 font-medium text-xs border-t-2 border-transparent">
+            <i data-lucide="map" class="w-5 h-5"></i>
+            <span>Mapa</span>
+        </button>
+        <button data-tab="chat" class="mobile-tab flex-1 h-full flex flex-col items-center justify-center gap-0.5 text-slate-500 font-medium text-xs border-t-2 border-transparent">
+            <i data-lucide="sparkles" class="w-5 h-5"></i>
+            <span>Asistente</span>
+        </button>
+    </nav>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-[2000] px-4 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-medium shadow-xl flex items-center gap-2 opacity-0 pointer-events-none transition-opacity duration-300">
+        <i data-lucide="info" class="w-4 h-4 text-medical-400"></i>
+        <span id="toastMessage">Mensaje</span>
+    </div>
+
+    <script>
+        // ============================================================
+        // 1. CONFIGURATION & BUILT-IN REALISTIC DATASET (CHILE)
+        // ============================================================
+        const GEOPORTAL_GEOJSON_URL = "https://geoportal.cl/minsal/catalog/download/c4492d2c-8863-39da-b0f3-b137b759984a";
+
+        const CITIES = {
+            temuco: { name: "Temuco Centro, La Araucanía", lat: -38.7359, lng: -72.5904 },
+            santiago: { name: "Santiago Centro, RM", lat: -33.4489, lng: -70.6693 },
+            concepcion: { name: "Concepción Centro, Biobío", lat: -36.8201, lng: -73.0444 },
+            valparaiso: { name: "Valparaíso Centro", lat: -33.0472, lng: -71.6127 },
+            antofagasta: { name: "Antofagasta Centro", lat: -23.6509, lng: -70.3975 },
+            puerto_montt: { name: "Puerto Montt, Los Lagos", lat: -41.4693, lng: -72.9424 },
+            punta_arenas: { name: "Punta Arenas, Magallanes", lat: -53.1638, lng: -70.9171 }
+        };
+
+        // Dataset realista de respaldo basado en el catálogo MINSAL
+        const FALLBACK_FACILITIES = DATOS.map((d,i)=>({id:'e'+i,name:d[0],type:d[1],category:d[2],address:d[3],commune:d[4],phone:d[5],lat:d[6],lng:d[7],urgency:!!d[8]}));
+
+        // ============================================================
+        // 2. STATE MANAGEMENT
+        // ============================================================
+        let state = {
+            userLat: CITIES.temuco.lat,
+            userLng: CITIES.temuco.lng,
+            userLocationName: CITIES.temuco.name,
+            facilities: [...FALLBACK_FACILITIES],
+            filteredFacilities: [],
+            activeFilter: "Todos",
+            searchQuery: "",
+            selectedFacilityId: null,
+            map: null,
+            userMarker: null,
+            facilityMarkers: [],
+            routeLine: null,
+            chatHistory: []
+        };
+
+        // ============================================================
+        // 3. MATH & HELPERS
+        // ============================================================
+        // Haversine formula to calculate distance in km
+        function calculateDistance(lat1, lon1, lat2, lon2) {
+            const R = 6371; // Earth radius in km
+            const dLat = (lat2 - lat1) * Math.PI / 180;
+            const dLon = (lon2 - lon1) * Math.PI / 180;
+            const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                      Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+                      Math.sin(dLon / 2) * Math.sin(dLon / 2);
+            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+            return R * c;
+        }
+
+        function formatDistance(km) {
+            if (km < 1) return `${Math.round(km * 1000)} m`;
+            return `${km.toFixed(2)} km`;
+        }
+
+        function getCategoryStyles(category) {
+            switch(category) {
+                case "Hospital": return { color: "#dc2626", bg: "bg-red-100", text: "text-red-700", border: "border-red-200", label: "Hospital" };
+                case "Urgencia": return { color: "#f97316", bg: "bg-orange-100", text: "text-orange-700", border: "border-orange-200", label: "Urgencia / SAR" };
+                case "APS": return { color: "#059669", bg: "bg-emerald-100", text: "text-emerald-700", border: "border-emerald-200", label: "CESFAM / APS" };
+                case "Privado": return { color: "#2563eb", bg: "bg-blue-100", text: "text-blue-700", border: "border-blue-200", label: "Clínica / Privado" };
+                default: return { color: "#64748b", bg: "bg-slate-100", text: "text-slate-700", border: "border-slate-200", label: category };
+            }
+        }
+
+        function showToast(msg) {
+            const toast = document.getElementById("toast");
+            document.getElementById("toastMessage").textContent = msg;
+            toast.classList.remove("opacity-0", "pointer-events-none");
+            setTimeout(() => {
+                toast.classList.add("opacity-0", "pointer-events-none");
+            }, 3500);
+        }
+
+        function normalizeCategory(rawType = "", rawName = "") {
+            const txt = (rawType + " " + rawName).toUpperCase();
+            if (txt.includes("HOSPITAL")) return "Hospital";
+            if (txt.includes("SAR") || txt.includes("SAPU") || txt.includes("SUR") || txt.includes("URGENCIA")) return "Urgencia";
+            if (txt.includes("CLINICA") || txt.includes("CLÍNICA") || txt.includes("PRIVAD") || txt.includes("CENTRO MEDICO")) return "Privado";
+            return "APS";
+        }
+
+        // ============================================================
+        // 4. MAP INITIALIZATION & RENDERING (LEAFLET)
+        // ============================================================
+        function initMap() {
+            state.map = L.map('map', {
+                zoomControl: false
+            }).setView([state.userLat, state.userLng], 13);
+
+            L.control.zoom({ position: 'bottomright' }).addTo(state.map);
+
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '&copy; OpenStreetMap contributors | MINSAL Chile',
+                maxZoom: 19
+            }).addTo(state.map);
+
+            updateUserMarker();
+        }
+
+        function updateUserMarker() {
+            if (state.userMarker) {
+                state.map.removeLayer(state.userMarker);
+            }
+            const icon = L.divIcon({
+                className: 'user-location-marker',
+                html: `<div class="user-location-pulse"></div><div class="user-location-dot"></div>`,
+                iconSize: [20, 20],
+                iconAnchor: [10, 10]
+            });
+
+            state.userMarker = L.marker([state.userLat, state.userLng], { icon, zIndexOffset: 1000 })
+                .addTo(state.map)
+                .bindPopup(`<div class="p-3 text-xs"><p class="font-bold text-medical-700">Tu ubicación actual</p><p class="text-slate-600 mt-0.5">${state.userLocationName}</p><p class="text-[10px] text-slate-400 mt-1">${state.userLat.toFixed(4)}, ${state.userLng.toFixed(4)}</p></div>`);
+
+            document.getElementById("userLocationLabel").textContent = state.userLocationName;
+        }
+
+        function renderMapMarkers() {
+            // Clear existing markers
+            state.facilityMarkers.forEach(m => state.map.removeLayer(m));
+            state.facilityMarkers = [];
+
+            // Render up to 150 nearest markers for smooth performance if large GeoJSON is loaded
+            const markersToDraw = state.filteredFacilities.slice(0, 150);
+
+            markersToDraw.forEach(fac => {
+                const styles = getCategoryStyles(fac.category);
+                const isSelected = fac.id === state.selectedFacilityId;
+                
+                const markerHtml = `
+                    <div style="
+                        width: ${isSelected ? '28px' : '22px'};
+                        height: ${isSelected ? '28px' : '22px'};
+                        background-color: ${styles.color};
+                        border: 3px solid #ffffff;
+                        border-radius: 50%;
+                        box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+                        display: flex;
+                        align-items: center;
+                        justify-content: center;
+                        transition: transform 0.2s;
+                    "></div>
+                `;
+
+                const icon = L.divIcon({
+                    className: 'custom-facility-icon',
+                    html: markerHtml,
+                    iconSize: isSelected ? [28, 28] : [22, 22],
+                    iconAnchor: isSelected ? [14, 14] : [11, 11]
+                });
+
+                const phoneLink = fac.phone ? `<a href="tel:${fac.phone.replace(/\s+/g, '')}" class="flex-1 inline-flex items-center justify-center gap-1 py-1.5 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium transition-colors"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg> Llamar</a>` : '';
+
+                const gmapsUrl = `https://www.google.com/maps/dir/?api=1&origin=${state.userLat},${state.userLng}&destination=${fac.lat},${fac.lng}`;
+
+                const popupHtml = `
+                    <div class="p-3.5 max-w-[260px]">
+                        <div class="flex items-start justify-between gap-2 mb-1.5">
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${styles.bg} ${styles.text}">${fac.type}</span>
+                            <span class="text-xs font-bold text-medical-700">${formatDistance(fac.distance)}</span>
+                        </div>
+                        <h4 class="font-bold text-slate-900 text-sm leading-snug mb-1">${fac.name}</h4>
+                        <p class="text-xs text-slate-500 mb-3">${fac.address || fac.commune}</p>
+                        <div class="flex items-center gap-2">
+                            ${phoneLink}
+                            <a href="${gmapsUrl}" target="_blank" rel="noopener" class="flex-1 inline-flex items-center justify-center gap-1 py-1.5 px-2.5 rounded-lg bg-medical-600 hover:bg-medical-700 text-white text-xs font-medium transition-colors">
+                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg> Cómo llegar
+                            </a>
+                        </div>
+                    </div>
+                `;
+
+                const marker = L.marker([fac.lat, fac.lng], { icon })
+                    .addTo(state.map)
+                    .bindPopup(popupHtml);
+
+                marker.on('click', () => {
+                    selectFacility(fac.id, false);
+                });
+
+                marker.facId = fac.id;
+                state.facilityMarkers.push(marker);
+            });
+
+            drawRouteLine();
+        }
+
+        function drawRouteLine() {
+            if (state.routeLine) {
+                state.map.removeLayer(state.routeLine);
+            }
+            const target = state.filteredFacilities.find(f => f.id === state.selectedFacilityId) || state.filteredFacilities[0];
+            if (!target) return;
+
+            state.routeLine = L.polyline([
+                [state.userLat, state.userLng],
+                [target.lat, target.lng]
+            ], {
+                color: '#0284c7',
+                weight: 3,
+                dashArray: '8, 8',
+                opacity: 0.75
+            }).addTo(state.map);
+        }
+
+        // ============================================================
+        // 5. FILTERING & UI RENDERING
+        // ============================================================
+        function recomputeAndRender() {
+            const q = state.searchQuery.trim().toLowerCase();
+
+            state.filteredFacilities = state.facilities
+                .map(fac => ({
+                    ...fac,
+                    distance: calculateDistance(state.userLat, state.userLng, fac.lat, fac.lng)
+                }))
+                .filter(fac => {
+                    const matchCat = state.activeFilter === "Todos" || fac.category === state.activeFilter || (state.activeFilter === "Urgencia" && fac.urgency);
+                    const matchQuery = !q || fac.name.toLowerCase().includes(q) || (fac.commune && fac.commune.toLowerCase().includes(q)) || (fac.address && fac.address.toLowerCase().includes(q));
+                    return matchCat && matchQuery;
+                })
+                .sort((a, b) => a.distance - b.distance);
+
+            document.getElementById("resultsCount").textContent = `${state.filteredFacilities.length} establecimientos encontrados`;
+
+            renderNearestCard();
+            renderFacilitiesList();
+            renderMapMarkers();
+            lucide.createIcons();
+        }
+
+        function renderNearestCard() {
+            const container = document.getElementById("nearestCardContainer");
+            const nearest = state.filteredFacilities[0];
+
+            if (!nearest) {
+                container.innerHTML = `<p class="text-xs text-slate-500 text-center py-2">No se encontraron establecimientos con los filtros actuales.</p>`;
+                return;
+            }
+
+            const styles = getCategoryStyles(nearest.category);
+            const gmapsUrl = `https://www.google.com/maps/dir/?api=1&origin=${state.userLat},${state.userLng}&destination=${nearest.lat},${nearest.lng}`;
+
+            container.innerHTML = `
+                <div class="flex items-center justify-between mb-1.5">
+                    <span class="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">
+                        <i data-lucide="sparkles" class="w-3 h-3"></i> Más cercano
+                    </span>
+                    <span class="text-sm font-bold text-medical-700">${formatDistance(nearest.distance)}</span>
+                </div>
+                <h2 class="font-bold text-slate-900 text-sm leading-snug mb-1">${nearest.name}</h2>
+                <p class="text-xs text-slate-600 mb-2.5 flex items-center gap-1">
+                    <i data-lucide="map-pin" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i>
+                    <span class="truncate">${nearest.address || nearest.commune}</span>
+                </p>
+                <div class="flex items-center gap-2">
+                    ${nearest.phone ? `<a href="tel:${nearest.phone.replace(/\s+/g, '')}" class="flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm transition-colors"><i data-lucide="phone" class="w-3.5 h-3.5"></i> ${nearest.phone}</a>` : ''}
+                    <a href="${gmapsUrl}" target="_blank" rel="noopener" class="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-medical-600 hover:bg-medical-700 text-white text-xs font-semibold shadow-sm transition-colors">
+                        <i data-lucide="navigation" class="w-3.5 h-3.5"></i> Ruta
+                    </a>
+                    <button onclick="selectFacility('${nearest.id}', true)" title="Ver en mapa" class="p-2 rounded-xl bg-white border border-slate-200 hover:border-medical-500 text-slate-700 transition-colors">
+                        <i data-lucide="crosshair" class="w-4 h-4"></i>
+                    </button>
+                </div>
+            `;
+        }
+
+        function renderFacilitiesList() {
+            const list = document.getElementById("facilitiesList");
+            if (state.filteredFacilities.length === 0) {
+                list.innerHTML = `<div class="text-center py-8 text-slate-400 text-xs">Intenta con otra búsqueda o filtro.</div>`;
+                return;
+            }
+
+            // Show top 60 in DOM for fast scrolling
+            const items = state.filteredFacilities.slice(0, 60);
+
+            list.innerHTML = items.map(fac => {
+                const styles = getCategoryStyles(fac.category);
+                const isSelected = fac.id === state.selectedFacilityId;
+
+                return `
+                    <div onclick="selectFacility('${fac.id}', true)" class="cursor-pointer p-3 rounded-xl bg-white border ${isSelected ? 'border-medical-500 ring-2 ring-medical-500/20 shadow-md' : 'border-slate-200 hover:border-medical-300 shadow-sm'} transition-all">
+                        <div class="flex items-start justify-between gap-2 mb-1">
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${styles.bg} ${styles.text}">${fac.type}</span>
+                            <span class="text-xs font-bold text-slate-800 shrink-0">${formatDistance(fac.distance)}</span>
+                        </div>
+                        <h3 class="font-semibold text-slate-900 text-sm leading-snug mb-1">${fac.name}</h3>
+                        <p class="text-[11px] text-slate-500 truncate mb-2">${fac.address || fac.commune}</p>
+                        <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                            ${fac.phone 
+                                ? `<a href="tel:${fac.phone.replace(/\s+/g, '')}" onclick="event.stopPropagation()" class="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:text-emerald-800"><i data-lucide="phone-call" class="w-3.5 h-3.5"></i> ${fac.phone}</a>`
+                                : `<span class="text-[11px] text-slate-400">Sin teléfono registrado</span>`
+                            }
+                            <span class="text-[11px] font-medium text-medical-600 flex items-center gap-0.5">Ver en mapa <i data-lucide="chevron-right" class="w-3 h-3"></i></span>
+                        </div>
+                    </div>
+                `;
+            }).join("");
+        }
+
+        window.selectFacility = function(id, flyToMap) {
+            state.selectedFacilityId = id;
+            const fac = state.filteredFacilities.find(f => f.id === id);
+            if (!fac) return;
+
+            renderFacilitiesList();
+            drawRouteLine();
+
+            if (flyToMap) {
+                // On mobile switch to map tab
+                if (window.innerWidth < 768) {
+                    switchMobileTab('map');
+                }
+                state.map.flyTo([fac.lat, fac.lng], 15, { duration: 0.8 });
+                const marker = state.facilityMarkers.find(m => m.facId === id);
+                if (marker) {
+                    setTimeout(() => marker.openPopup(), 400);
+                }
+            }
+            lucide.createIcons();
+        };
+
+        // ============================================================
+        // 6. GEOLOCATION & CITY FALLBACK
+        // ============================================================
+        function requestUserGeolocation() {
+            if (!navigator.geolocation) {
+                showToast("Geolocalización no soportada. Usando Temuco por defecto.");
+                recomputeAndRender();
+                return;
+            }
+
+            document.getElementById("userLocationLabel").textContent = "Obteniendo GPS...";
+
+            navigator.geolocation.getCurrentPosition(
+                (pos) => {
+                    state.userLat = pos.coords.latitude;
+                    state.userLng = pos.coords.longitude;
+                    state.userLocationName = `Mi ubicación (${state.userLat.toFixed(3)}, ${state.userLng.toFixed(3)})`;
+                    updateUserMarker();
+                    state.map.flyTo([state.userLat, state.userLng], 13);
+                    recomputeAndRender();
+                    showToast("Ubicación GPS actualizada con éxito.");
+                },
+                (err) => {
+                    state.userLat = CITIES.temuco.lat;
+                    state.userLng = CITIES.temuco.lng;
+                    state.userLocationName = CITIES.temuco.name;
+                    updateUserMarker();
+                    state.map.setView([state.userLat, state.userLng], 13);
+                    recomputeAndRender();
+                    showToast("Permiso denegado o no disponible. Usando Temuco como ubicación inicial.");
+                },
+                { timeout: 8000, enableHighAccuracy: true }
+            );
+        }
+
+        function setCity(cityKey) {
+            const city = CITIES[cityKey];
+            if (!city) return;
+            state.userLat = city.lat;
+            state.userLng = city.lng;
+            state.userLocationName = city.name;
+            state.selectedFacilityId = null;
+            updateUserMarker();
+            state.map.flyTo([state.userLat, state.userLng], 13);
+            recomputeAndRender();
+            showToast(`Ubicación cambiada a ${city.name}`);
+        }
+
+        // ============================================================
+        // 7. GEOJSON LIVE FETCH & LOCAL FILE UPLOAD
+        // ============================================================
+        function parseGeoJSONFeatures(geojson) {
+            if (!geojson || !Array.isArray(geojson.features)) return [];
+            const parsed = [];
+
+            geojson.features.forEach((f, idx) => {
+                if (!f.geometry || !f.geometry.coordinates) return;
+                const coords = f.geometry.coordinates;
+                const lng = parseFloat(coords[0]);
+                const lat = parseFloat(coords[1]);
+                if (isNaN(lat) || isNaN(lng)) return;
+
+                const p = f.properties || {};
+                const name = p.EstablecimientoGlosa || p.NOMBRE || p.Nombre || p.name || `Establecimiento ${idx + 1}`;
+                const type = p.TipoEstablecimientoGlosa || p.TIPO || p.Tipo || p.type || "Establecimiento de Salud";
+                const commune = p.ComunaGlosa || p.COMUNA || p.Comuna || "";
+                const address = [p.TipoViaGlosa, p.NombreVia, p.Numero].filter(Boolean).join(" ") || p.DIRECCION || p.Direccion || commune;
+                const phone = p.Telefono || p.TELEFONO || p.telefono || "";
+
+                parsed.push({
+                    id: `geo-${idx}`,
+                    name,
+                    type,
+                    category: normalizeCategory(type, name),
+                    address,
+                    commune,
+                    phone,
+                    lat,
+                    lng,
+                    level: p.NivelAtencionEstabGlosa || "",
+                    urgency: (p.TieneServicioUrgencia || "").toUpperCase() === "SI"
+                });
+            });
+
+            return parsed;
+        }
+
+        function appendChatMessage(role, text) {
+            const container = document.getElementById("chatMessages");
+            const isUser = role === "user";
+
+            const div = document.createElement("div");
+            div.className = `flex items-start gap-2.5 ${isUser ? 'flex-row-reverse' : ''}`;
+
+            const formattedText = text
+                .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+                .replace(/\n/g, '<br>');
+
+            div.innerHTML = `
+                <div class="w-7 h-7 rounded-full ${isUser ? 'bg-slate-200 text-slate-600' : 'bg-medical-100 text-medical-600'} flex items-center justify-center shrink-0 mt-0.5">
+                    <i data-lucide="${isUser ? 'user' : 'bot'}" class="w-4 h-4"></i>
+                </div>
+                <div class="${isUser ? 'bg-medical-600 text-white rounded-tr-none' : 'bg-white border border-slate-200 text-slate-700 rounded-tl-none'} rounded-2xl px-3.5 py-2.5 text-sm shadow-sm max-w-[85%] leading-relaxed">
+                    ${formattedText}
+                </div>
+            `;
+
+            container.appendChild(div);
+            container.scrollTop = container.scrollHeight;
+            lucide.createIcons();
+        }
+
+        function appendTypingIndicator() {
+            const container = document.getElementById("chatMessages");
+            const div = document.createElement("div");
+            div.id = "typingIndicator";
+            div.className = "flex items-start gap-2.5";
+            div.innerHTML = `
+                <div class="w-7 h-7 rounded-full bg-medical-100 text-medical-600 flex items-center justify-center shrink-0 mt-0.5">
+                    <i data-lucide="bot" class="w-4 h-4"></i>
+                </div>
+                <div class="bg-white border border-slate-200 rounded-2xl rounded-tl-none px-4 py-3 shadow-sm flex items-center gap-1">
+                    <span class="w-1.5 h-1.5 rounded-full bg-slate-400 typing-dot"></span>
+                    <span class="w-1.5 h-1.5 rounded-full bg-slate-400 typing-dot"></span>
+                    <span class="w-1.5 h-1.5 rounded-full bg-slate-400 typing-dot"></span>
+                </div>
+            `;
+            container.appendChild(div);
+            container.scrollTop = container.scrollHeight;
+            lucide.createIcons();
+        }
+
+        function removeTypingIndicator() {
+            const el = document.getElementById("typingIndicator");
+            if (el) el.remove();
+        }
+
+        async function sendChatMessage(userQuery) {
+            if (!userQuery.trim()) return;
+            appendChatMessage("user", userQuery);
+            document.getElementById("chatInput").value = "";
+            appendTypingIndicator();
+
+            // Build context with top 5 nearest facilities
+            const top5 = state.filteredFacilities.slice(0, 5).map((f, i) => 
+                `${i + 1}. ${f.name} (${f.type}) - Distancia: ${formatDistance(f.distance)} - Tel: ${f.phone || 'No disponible'} - Dirección: ${f.address || f.commune}`
+            ).join("\n");
+
+            const systemPrompt = `Eres 'Asistente SaludCerca', un asistente virtual amable y preciso de orientación en salud en Chile.
+Ubicación actual del usuario: ${state.userLocationName} (${state.userLat.toFixed(4)}, ${state.userLng.toFixed(4)}).
+Los 5 establecimientos de salud más cercanos al usuario son:
+${top5}
+
+Instrucciones:
+- Responde siempre en español de forma clara, concisa y empática.
+- Cuando pregunten dónde ir o por teléfonos, usa EXACTAMENTE los datos de los establecimientos cercanos proporcionados arriba.
+- Si preguntan la diferencia entre SAR, SAPU y CESFAM, explícalo de manera simple (CESFAM = atención primaria programada; SAPU = urgencia baja complejidad en horario inhábil; SAR = urgencia alta resolución con más equipamiento/laboratorio/rayos X).
+- Recuerda siempre en casos de riesgo vital llamar al **SAMU 131** o a **Salud Responde 600 360 7777**.`;
+
+            const q = userQuery.toLowerCase(), all = state.facilities
+                .map(f => ({...f, d: calculateDistance(state.userLat, state.userLng, f.lat, f.lng)})).sort((a,b) => a.d - b.d);
+            const linea = f => f ? `**${f.name}** (${f.type}), a ${formatDistance(f.d)}. ${f.address}. Teléfono: ${f.phone || 'no disponible'}.` : '';
+            let r;
+            if (/diferencia|sapu|cesfam/.test(q)) r = 'CESFAM: atención primaria programada. SAPU: urgencias de baja complejidad en horario inhábil. SAR: urgencias con más resolución, como radiografías y exámenes.';
+            else if (/hospital/.test(q)) r = 'Hospital más cercano: ' + linea(all.find(f => f.category === 'Hospital'));
+            else if (/urgencia|emergencia/.test(q)) r = 'Si hay riesgo vital, llama ya al **SAMU 131**. Urgencia más cercana: ' + linea(all.find(f => f.urgency || f.category === 'Urgencia'));
+            else r = 'Establecimiento más cercano: ' + linea(all[0]) + ' Salud Responde: **600 360 7777**.';
+            removeTypingIndicator();
+            appendChatMessage("assistant", r);
+        }
+
+
+        // ============================================================
+        // 9. UI INTERACTIONS & MOBILE TABS
+        // ============================================================
+        function toggleChat(open) {
+            const drawer = document.getElementById("chatDrawer");
+            if (open) {
+                drawer.classList.remove("translate-x-full", "md:translate-x-[120%]");
+            } else {
+                drawer.classList.add("translate-x-full", "md:translate-x-[120%]");
+            }
+        }
+
+        function switchMobileTab(tab) {
+            const sidebar = document.getElementById("sidebarPanel");
+            const mapPanel = document.getElementById("mapPanel");
+
+            document.querySelectorAll(".mobile-tab").forEach(btn => {
+                const isActive = btn.dataset.tab === tab;
+                btn.classList.toggle("text-medical-600", isActive);
+                btn.classList.toggle("border-medical-600", isActive);
+                btn.classList.toggle("font-semibold", isActive);
+                btn.classList.toggle("text-slate-500", !isActive);
+                btn.classList.toggle("border-transparent", !isActive);
+                btn.classList.toggle("font-medium", !isActive);
+            });
+
+            if (tab === "list") {
+                sidebar.classList.remove("hidden");
+                mapPanel.classList.add("hidden");
+                toggleChat(false);
+            } else if (tab === "map") {
+                sidebar.classList.add("hidden");
+                mapPanel.classList.remove("hidden");
+                toggleChat(false);
+                setTimeout(() => state.map.invalidateSize(), 150);
+            } else if (tab === "chat") {
+                toggleChat(true);
+            }
+        }
+
+        // ============================================================
+        // 10. EVENT LISTENERS & BOOTSTRAP
+        // ============================================================
+        window.addEventListener("DOMContentLoaded", () => {
+            lucide.createIcons();
+            initMap();
+            requestUserGeolocation();
+
+            // Search input
+            document.getElementById("searchInput").addEventListener("input", (e) => {
+                state.searchQuery = e.target.value;
+                recomputeAndRender();
+            });
+
+            // Filter buttons
+            document.querySelectorAll(".filter-btn").forEach(btn => {
+                btn.addEventListener("click", () => {
+                    document.querySelectorAll(".filter-btn").forEach(b => {
+                        b.classList.remove("bg-medical-600", "text-white", "shadow-sm");
+                        b.classList.add("bg-slate-100", "text-slate-600");
+                    });
+                    btn.classList.remove("bg-slate-100", "text-slate-600");
+                    btn.classList.add("bg-medical-600", "text-white", "shadow-sm");
+                    state.activeFilter = btn.dataset.filter;
+                    recomputeAndRender();
+                });
+            });
+
+            // City buttons
+            document.querySelectorAll(".city-btn").forEach(btn => {
+                btn.addEventListener("click", () => setCity(btn.dataset.city));
+            });
+
+            // GPS Relocate
+            document.getElementById("relocateBtn").addEventListener("click", requestUserGeolocation);
+
+            // Live GeoJSON & Upload
+
+            // Chat toggle
+            document.getElementById("toggleChatBtn").addEventListener("click", () => toggleChat(true));
+            document.getElementById("closeChatBtn").addEventListener("click", () => {
+                toggleChat(false);
+                if (window.innerWidth < 768) switchMobileTab('list');
+            });
+
+            // Chat form
+            document.getElementById("chatForm").addEventListener("submit", (e) => {
+                e.preventDefault();
+                sendChatMessage(document.getElementById("chatInput").value);
+            });
+
+            // Quick chips
+            document.querySelectorAll(".quick-chip").forEach(chip => {
+                chip.addEventListener("click", () => sendChatMessage(chip.textContent));
+            });
+
+            // Mobile Tabs
+            document.querySelectorAll(".mobile-tab").forEach(tab => {
+                tab.addEventListener("click", () => switchMobileTab(tab.dataset.tab));
+            });
+        });
+    </script>
+<button onclick="acerca.showModal()" style="position:fixed;left:12px;bottom:72px;z-index:500;background:#fff;border:1px solid #cbd5e1;border-radius:99px;padding:8px 14px;font-size:12px">Instalar / Acerca de</button>
+<dialog id="acerca" style="border-radius:16px;padding:20px;max-width:320px;font-size:14px;line-height:1.5">
+<b>SaludCerca Chile</b><p>Aplicación gratuita de Felipe Garrido C.<br>felipegarrido.tecmed@gmail.com, 2026.<br>Datos: Geoportal.cl, Establecimientos de Salud, junio 2026.</p>
+<p><b>Android:</b> pulsa Instalar o, en Chrome, menú ⋮ y "Instalar app".<br><b>iPhone:</b> en Safari, Compartir y "Agregar a inicio".</p>
+<button id="instalar" hidden style="margin-right:16px;font-weight:700">Instalar</button><button onclick="acerca.close()">Cerrar</button></dialog>
+<script>
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();instalar.hidden=false;instalar.onclick=()=>e.prompt();});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
