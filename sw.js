@@ -1,10 +1,15 @@
-const V='2026-12-29-5295';
-const BASE=['./','index.html','datos.js','manifest.json','icon-192.png','icon-512.png'];
-const CDN=['https://cdn.tailwindcss.com/','https://unpkg.com/leaflet@1.9.4/dist/leaflet.css','https://unpkg.com/leaflet@1.9.4/dist/leaflet.js','https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js'];
-self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(V).then(async c=>{await c.addAll(BASE);
-  await Promise.allSettled(CDN.map(async u=>c.put(u,await fetch(u,{mode:'no-cors'}))));}));});
-self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==V).map(x=>caches.delete(x))))));
+const V='2026-12-29-v2';
+const BASE=['./','index.html','datos.js','manifest.json','icon-192.png','icon-512.png',
+  'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css','https://unpkg.com/leaflet@1.9.4/dist/leaflet.js',
+  'https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js'];
+self.addEventListener('install',e=>{self.skipWaiting();
+  e.waitUntil(caches.open(V).then(c=>Promise.allSettled(BASE.map(u=>c.add(u)))));});
+self.addEventListener('activate',e=>e.waitUntil(caches.keys()
+  .then(k=>Promise.all(k.filter(x=>x!==V).map(x=>caches.delete(x))))
+  .then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{const u=new URL(e.request.url);
-  if(u.origin===location.origin) e.respondWith(fetch(e.request).catch(()=>caches.match(e.request,{ignoreSearch:true})));
-  else if(/unpkg|tailwindcss|fonts\.g/.test(u.host)) e.respondWith(caches.match(e.request).then(r=>r||fetch(e.request)));
+  if(e.request.method!=='GET') return;
+  if(u.origin===location.origin || /unpkg|tailwindcss|fonts\.g/.test(u.host))
+    e.respondWith(fetch(e.request).then(r=>{if(r.ok||r.type==='opaque'){const copia=r.clone();caches.open(V).then(c=>c.put(e.request,copia));}return r;})
+      .catch(()=>caches.match(e.request)));
 });
