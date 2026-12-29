@@ -1,0 +1,21 @@
+name: Buscar telefonos
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 12 1 * *"
+permissions:
+  contents: read
+jobs:
+  buscar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install openpyxl
+      - run: python buscar_telefonos.py telefonos_saludcerca.xlsx data_establecimientos_salud.geojson
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sugerencias
+          path: telefonos_saludcerca_sugerencias.xlsx
